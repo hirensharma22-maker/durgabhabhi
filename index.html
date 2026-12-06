@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>દુર્ગાભાભી - 3D AR અને વીડિયો અનુભવ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Noto Sans Gujarati', sans-serif;
+            user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background: #000000;
+            color: #ffffff;
+        }
+        #videoElement {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            z-index: 1;
+            background: #000;
+        }
+        #arCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+            display: none;
+        }
+        #labels-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 3;
+            display: none;
+        }
+        .ar-label {
+            position: absolute;
+            transform: translate(-50%, -150%);
+            background: rgba(127, 29, 29, 0.92);
+            border: 1.5px solid #fbbf24;
+            color: #fef3c7;
+            padding: 4px 12px;
+            border-radius: 14px;
+            font-size: 13px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .ar-label:hover {
+            background: #b91c1c;
+            transform: translate(-50%, -150%) scale(1.08);
+        }
+        /* Scanner Overlay */
+        #scannerOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.25);
+        }
+        .scan-box {
+            width: 78%;
+            max-width: 310px;
+            height: 360px;
+            border: 3px solid #ef4444;
+            border-radius: 20px;
+            position: relative;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+        }
+        .scan-line {
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #fbbf24, #ef4444, transparent);
+            position: absolute;
+            top: 0;
+            animation: scanAnim 2.2s infinite ease-in-out;
+            box-shadow: 0 0 14px #ef4444;
+        }
+        @keyframes scanAnim {
+            0% { top: 0%; }
+            50% { top: 97%; }
+            100% { top: 0%; }
+        }
+        .scan-instruction {
+            margin-top: 18px;
+            background: rgba(28, 10, 10, 0.94);
+            border: 1.5px solid #fbbf24;
+            padding: 14px 18px;
+            border-radius: 16px;
+            text-align: center;
+            max-width: 92%;
+        }
+        .scan-instruction h2 {
+            font-size: 16px;
+            color: #fbbf24;
+            margin-bottom: 6px;
+        }
+        .scan-instruction p {
+            font-size: 13px;
+            color: #f1f5f9;
+            line-height: 1.45;
+        }
+        .cam-btn {
+            margin-top: 12px;
+            background: linear-gradient(135deg, #dc2626, #f59e0b);
+            color: #fff;
+            border: none;
+            padding: 11px 22px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(220, 38, 38, 0.5);
+        }
+        .progress-bar-wrap {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 6px;
+            margin-top: 10px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #dc2626, #fbbf24);
+            transition: width 0.25s;
+        }
+        /* Top Bar */
+        .top-bar {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 10;
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(45, 10, 10, 0.88);
+            backdrop-filter: blur(8px);
+            padding: 10px 14px;
+            border-radius: 16px;
+            border: 1px solid rgba(251, 191, 36, 0.5);
+        }
+        .title-box h1 {
+            font-size: 15px;
+            color: #fbbf24;
+            font-weight: 700;
+        }
+        .title-box p {
+            font-size: 11px;
+            color: #fde68a;
+        }
+        .btn-group {
+            display: flex;
+            gap: 6px;
+        }
+        .action-btn {
+            background: rgba(127, 29, 29, 0.95);
+            color: white;
+            border: 1px solid #fbbf24;
+            padding: 7px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .video-trigger-btn {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            border-color: #fbbf24;
+        }
+        /* Bottom Selector */
+        .topic-bar {
+            position: fixed;
+            bottom: 14px;
+            left: 10px;
+            right: 10px;
+            z-index: 10;
+            display: none;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 8px;
+            background: rgba(45, 10, 10, 0.88);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            scrollbar-width: none;
+        }
+        .topic-bar::-webkit-scrollbar {
+            display: none;
+        }
+        .t-chip {
+            background: rgba(69, 10, 10, 0.9);
+            color: #fef3c7;
+            border: 1px solid rgba(251, 191, 36, 0.5);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .t-chip.active {
+            background: #fbbf24;
+            color: #000;
+            border-color: #fbbf24;
+        }
+        /* Info Modal Card */
+        #infoCard {
+            position: fixed;
+            bottom: 75px;
+            left: 50%;
+            transform: translateX(-50%) translateY(150%);
+            width: 92%;
+            max-width: 430px;
+            background: rgba(35, 10, 10, 0.96);
+            backdrop-filter: blur(12px);
+            border: 2px solid #fbbf24;
+            border-radius: 20px;
+            padding: 18px;
+            z-index: 20;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.85);
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #infoCard.show {
+            transform: translateX(-50%) translateY(0);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+            padding-bottom: 8px;
+        }
+        .card-header h2 {
+            font-size: 19px;
+            color: #fbbf24;
+        }
+        .close-btn {
+            background: rgba(239, 68, 68, 0.25);
+            color: #fca5a5;
+            border: 1px solid #ef4444;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .stat-box {
+            background: rgba(69, 10, 10, 0.85);
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            border: 1px solid rgba(251, 191, 36, 0.2);
+        }
+        .stat-box span {
+            display: block;
+            color: #fcd34d;
+            font-size: 11px;
+        }
+        .stat-box strong {
+            color: #ffffff;
+            font-size: 13px;
+        }
+        .desc-text {
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #f8fafc;
+            margin-bottom: 12px;
+        }
+        .card-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .speak-btn {
+            flex: 1;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .yt-btn {
+            flex: 1;
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            color: white;
+            border: 1px solid #fbbf24;
+            padding: 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        /* Direct On-Display YouTube Player Overlay */
+        #ytDisplayModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.92);
+            z-index: 30;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+        .yt-box {
+            width: 100%;
+            max-width: 390px;
+            background: #18181b;
+            border: 2px solid #fbbf24;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.9);
+        }
+        .yt-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: #450a0a;
+            border-bottom: 1px solid rgba(251, 191, 36, 0.3);
+        }
+        .yt-header h3 {
+            font-size: 14px;
+            color: #fbbf24;
+        }
+        .yt-frame-wrap {
+            position: relative;
+            width: 100%;
+            height: 460px;
+            max-height: 70vh;
+            background: #000;
+        }
+        .yt-frame-wrap iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .yt-footer {
+            padding: 10px 14px;
+            text-align: center;
+            background: #18181b;
+        }
+        .yt-footer a {
+            color: #38bdf8;
+            font-size: 12px;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+    <video id="videoElement" autoplay playsinline muted></video>
+    <canvas id="scanCanvas" style="display:none;"></canvas>
+
+    <!-- Scanner UI -->
+    <div id="scannerOverlay">
+        <div class="scan-box" id="scanBox">
+            <div class="scan-line"></div>
+        </div>
+        <div class="scan-instruction">
+            <h2>દુર્ગાભાભીનું ચિત્ર સ્કેન કરો</h2>
+            <p id="camStatusText">પાછળનો કેમેરો શરૂ કરવા નીચેના બટન પર ક્લિક કરો.</p>
+            <div class="progress-bar-wrap" id="scanProgressWrap">
+                <div class="progress-bar-fill" id="scanProgressFill"></div>
+            </div>
+            <button id="startCamBtn" class="cam-btn" onclick="openBackCamera()">📷 કેમેરો ચાલુ કરો</button>
+        </div>
+    </div>
+
+    <!-- 3D AR Canvas -->
+    <canvas id="arCanvas"></canvas>
+    <div id="labels-container"></div>
+
+    <!-- Top Bar -->
+    <div class="top-bar" id="topBar">
+        <div class="title-box">
+            <h1>ક્રાંતિકારી દુર્ગાભાભી - 3D AR</h1>
+            <p>પ્રતીક પર ક્લિક કરો અથવા વીડિયો જુઓ</p>
+        </div>
+        <div class="btn-group">
+            <button onclick="openYouTubeOnDisplay()" class="action-btn video-trigger-btn">▶️ વીડિયો</button>
+            <button onclick="resetScanner()" class="action-btn">🔄 સ્કેન</button>
+        </div>
+    </div>
+
+    <!-- Info Card -->
+    <div id="infoCard">
+        <div class="card-header">
+            <h2 id="tTitle">દુર્ગાભાભી જીવન પરિચય</h2>
+            <button class="close-btn" onclick="closeCard()">✕</button>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-box"><span id="lbl1">મૂળ નામ</span><strong id="val1">-</strong></div>
+            <div class="stat-box"><span id="lbl2">જન્મ</span><strong id="val2">-</strong></div>
+            <div class="stat-box"><span id="lbl3">ક્રાંતિકારી સાથીઓ</span><strong id="val3">-</strong></div>
+            <div class="stat-box"><span id="lbl4">વિશેષ યોગદાન</span><strong id="val4">-</strong></div>
+        </div>
+        <p class="desc-text" id="tDesc"></p>
+        <div class="card-actions">
+            <button class="speak-btn" onclick="speakInfo()">🔊 અવાજમાં સાંભળો</button>
+            <button class="yt-btn" onclick="openYouTubeOnDisplay()">▶️ YouTube વીડિયો</button>
+        </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="topic-bar" id="topicBar"></div>
+
+    <!-- Direct On-Display YouTube Video Player -->
+    <div id="ytDisplayModal">
+        <div class="yt-box">
+            <div class="yt-header">
+                <h3>🎬 દુર્ગાભાભી - ઐતિહાસિક ગાથા</h3>
+                <button class="close-btn" onclick="closeYouTubeOnDisplay()">✕</button>
+            </div>
+            <div class="yt-frame-wrap">
+                <iframe id="ytIframe" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+            </div>
+            <div class="yt-footer">
+                <a href="https://www.youtube.com/shorts/Nz413YCAtZ8" target="_blank" rel="noopener noreferrer">
+                    જો ડિસ્પ્લેમાં વીડિયો ન ચાલે તો અહીં ક્લિક કરો
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const YT_SHORTS_ID = 'Nz413YCAtZ8';
+        const YT_SHORTS_URL = 'https://www.youtube.com/shorts/Nz413YCAtZ8';
+
+        const durgaTopics = [
+            {
+                id: 'intro',
+                name: '🇮🇳 દુર્ગાભાભી પરિચય',
+                type: 'torch_emblem',
+                distance: 0,
+                speed: 0,
+                l1: 'મૂળ નામ', v1: 'દુર્ગાદેવી વોરા (દુર્ગાવતી દેવી)',
+                l2: 'જન્મ વર્ષ', v2: '૧૯૦૭ (અવસાન: ૧૯૯૯)',
+                l3: 'ક્રાંતિકારી સાથીઓ', v3: 'ભગતસિંહ, રાજગુરુ, ચંદ્રશેખર આઝાદ',
+                l4: 'વિશેષ યોગદાન', v4: 'સ્વાતંત્ર્ય સંગ્રામની નિડર વીરાંગના',
+                desc: 'દુર્ગાભાભી (દુર્ગાદેવી વોરા) ભારતના સ્વાતંત્ર્ય સંગ્રામના એક અત્યંત નિડર અને સમર્પિત મહિલા ક્રાંતિકારી હતા. ભગતસિંહ, રાજગુરુ અને ચંદ્રશેખર આઝાદ જેવા ક્રાંતિકારીઓ સાથે રહીને તેમણે અંગ્રેજ શાસન સામે અદમ્ય હિંમત બતાવી હતી.'
+            },
+            {
+                id: 'lahore_rescue',
+                name: '🚂 લાહોર રેલવે સ્ટેશન ઘટના',
+                type: 'shield_star',
+                distance: 10.5,
+                speed: 0.015,
+                l1: 'ઐતિહાસિક દિવસ', v1: '૧૮ ડિસેમ્બર ૧૯૨૮',
+                l2: 'ભગતસિંહનો વેશ', v2: 'કોટ-પેન્ટ અને હેટ પહેરેલા સાહેબ',
+                l3: 'રાજગુરુનો વેશ', v3: 'સામાન ઉપાડતા નોકર',
+                l4: 'દુર્ગાભાભીની ભૂમિકા', v4: 'ભગતસિંહના પત્ની બની સુરક્ષિત બચાવ્યા',
+                desc: 'પોલીસ અધિકારી સાન્ડર્સની ઘટના બાદ સમગ્ર લાહોરમાં નાકાબંધી હતી. દુર્ગાભાભીએ ભગતસિંહના પત્ની બનીને અને રાજગુરુને નોકર બનાવીને ફર્સ્ટ ક્લાસ ટ્રેનમાં બેસાડી અંગ્રેજ પોલીસની નજર સામેથી બંને ક્રાંતિકારીઓને સુરક્ષિત બચાવ્યા હતા.'
+            },
+            {
+                id: 'sacrifice',
+                name: '💎 ત્યાગ અને સાહસ',
+                type: 'flame_ring',
+                distance: 15.0,
+                speed: 0.011,
+                l1: 'આર્થિક ત્યાગ', v1: 'પોતાના દાગીના વેચી કેસ ચલાવ્યો',
+                l2: 'ક્રાંતિકારી પરાક્રમ', v2: 'મુંબઈમાં ગવર્નર હેલી પર ગોળીબાર',
+                l3: 'આઝાદી બાદ જીવન', v3: 'કોઈ પદ કે પેન્શન સ્વીકાર્યું નહીં',
+                l4: 'સેવા કાર્ય', v4: 'લખનૌમાં બાળકો માટે શાળા ચલાવી',
+                desc: 'ક્રાંતિકારી સાથીઓના મુકદમા લડવા દુર્ગાભાભીએ પોતાના તમામ દાગીના વેચી દીધા હતા. આઝાદી પછી તેમણે કોઈ હોદ્દો કે પેન્શન ન લીધું અને લખનૌમાં સાદું જીવન જીવીને બાળકોના શિક્ષણ માટે શાળા ચલાવી.'
+            }
+        ];
+
+        const videoEl = document.getElementById('videoElement');
+        const scanCanvas = document.getElementById('scanCanvas');
+        const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        let isScanning = false;
+        let arStarted = false;
+        let matchStreak = 0;
+        let activeStream = null;
+
+        async function openBackCamera() {
+            const statusText = document.getElementById('camStatusText');
+            const startBtn = document.getElementById('startCamBtn');
+
+            if (window.location.protocol === 'file:') {
+                statusText.innerHTML = '<span style="color:#fca5a5;">⚠️ ફાઈલ ફોનની મેમરી (file://) માંથી ખોલી છે. Chrome માં કેમેરો ચાલુ કરવા આ ફાઈલને <b>app.netlify.com/drop</b> પર મૂકીને ખોલો.</span>';
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.innerHTML = '<span style="color:#fca5a5;">⚠️ આ બ્રાઉઝર કેમેરા સપોર્ટ કરતું નથી. Google Chrome વાપરો.</span>';
+                return;
+            }
+
+            statusText.innerText = 'કેમેરાની પરમિશન માંગી રહ્યું છે... Allow દબાવો.';
+
+            try {
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                }
+
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                    audio: false
+                });
+
+                videoEl.srcObject = activeStream;
+                videoEl.setAttribute('playsinline', true);
+                videoEl.muted = true;
+                await videoEl.play();
+
+                startBtn.style.display = 'none';
+                document.getElementById('scanProgressWrap').style.display = 'block';
+                statusText.innerText = 'કેમેરો ચાલુ થઈ ગયો છે! દુર્ગાભાભીના ચિત્રને ફ્રેમમાં રાખો...';
+                isScanning = true;
+                matchStreak = 0;
+                scanPosterLoop();
+
+            } catch (err) {
+                startBtn.style.display = 'inline-block';
+                statusText.innerHTML = `<span style="color:#fca5a5;">કેમેરો ચાલુ ન થયો (${err.name}).<br>ઉપર URL પાસે 🔒 પર ક્લિક કરી Camera ને Allow કરો અને ફરી બટન દબાવો.</span>`;
+            }
+        }
+
+        // Visual Signature Detection for Uploaded Durga Bhabhi Portrait & Red/Blue Text
+        function scanPosterLoop() {
+            if (!isScanning || arStarted) return;
+
+            if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA && videoEl.videoWidth > 0) {
+                const vw = videoEl.videoWidth;
+                const vh = videoEl.videoHeight;
+                const cropW = vw * 0.65;
+                const cropH = vh * 0.7;
+                const cropX = (vw - cropW) / 2;
+                const cropY = (vh - cropH) / 2;
+
+                scanCanvas.width = 100;
+                scanCanvas.height = 140;
+                scanCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, 100, 140);
+                const imgData = scanCtx.getImageData(0, 0, 100, 140).data;
+
+                let redSareeAndText = 0;  // Red/coral saree & red Gujarati quote
+                let lightWallArea = 0;    // Off-white wall background
+                let darkHairArea = 0;     // Dark hair & shading
+
+                for (let y = 0; y < 140; y++) {
+                    for (let x = 0; x < 100; x++) {
+                        const idx = (y * 100 + x) * 4;
+                        const r = imgData[idx];
+                        const g = imgData[idx + 1];
+                        const b = imgData[idx + 2];
+
+                        // Red / coral tones in saree or lower text
+                        if (r > 130 && r > g * 1.35 && r > b * 1.35) {
+                            redSareeAndText++;
+                        }
+                        // Light wall background
+                        if (r > 165 && g > 165 && b > 165) {
+                            lightWallArea++;
+                        }
+                        // Dark hair/features
+                        if (r < 75 && g < 75 && b < 85) {
+                            darkHairArea++;
+                        }
+                    }
+                }
+
+                const isDurgaMatched =
+                    redSareeAndText > 420 &&
+                    lightWallArea > 1200 &&
+                    darkHairArea > 140;
+
+                const scanBox = document.getElementById('scanBox');
+                const progressFill = document.getElementById('scanProgressFill');
+
+                if (isDurgaMatched) {
+                    matchStreak++;
+                    scanBox.style.borderColor = '#10b981';
+                    progressFill.style.width = Math.min(matchStreak * 34, 100) + '%';
+                    document.getElementById('camStatusText').innerText = 'દુર્ગાભાભીનું ચિત્ર ઓળખાયું! AR શરૂ થઈ રહ્યું છે...';
+
+                    if (matchStreak >= 3) {
+                        activateAR();
+                        return;
+                    }
+                } else {
+                    matchStreak = Math.max(0, matchStreak - 1);
+                    scanBox.style.borderColor = '#ef4444';
+                    progressFill.style.width = (matchStreak * 34) + '%';
+                }
+            }
+            setTimeout(scanPosterLoop, 250);
+        }
+
+        function activateAR() {
+            if (arStarted) return;
+            arStarted = true;
+            isScanning = false;
+
+            document.getElementById('scannerOverlay').style.display = 'none';
+            document.getElementById('arCanvas').style.display = 'block';
+            document.getElementById('labels-container').style.display = 'block';
+            document.getElementById('topBar').style.display = 'flex';
+            document.getElementById('topicBar').style.display = 'flex';
+
+            if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+            animate();
+
+            setTimeout(() => {
+                selectTopic(durgaTopics[0]);
+            }, 600);
+        }
+
+        function resetScanner() {
+            arStarted = false;
+            isScanning = true;
+            matchStreak = 0;
+            closeCard();
+            closeYouTubeOnDisplay();
+            document.getElementById('scanProgressFill').style.width = '0%';
+            document.getElementById('camStatusText').innerText = 'દુર્ગાભાભીના ચિત્રને ફ્રેમમાં રાખો...';
+            document.getElementById('scannerOverlay').style.display = 'flex';
+            document.getElementById('arCanvas').style.display = 'none';
+            document.getElementById('labels-container').style.display = 'none';
+            document.getElementById('topBar').style.display = 'none';
+            document.getElementById('topicBar').style.display = 'none';
+            scanPosterLoop();
+        }
+
+        // Open YouTube Shorts Directly on This Same Display
+        function openYouTubeOnDisplay() {
+            window.speechSynthesis.cancel();
+            const modal = document.getElementById('ytDisplayModal');
+            const iframe = document.getElementById('ytIframe');
+            iframe.src = `https://www.youtube.com/embed/${YT_SHORTS_ID}?autoplay=1&rel=0`;
+            modal.style.display = 'flex';
+        }
+
+        function closeYouTubeOnDisplay() {
+            const modal = document.getElementById('ytDisplayModal');
+            const iframe = document.getElementById('ytIframe');
+            iframe.src = '';
+            modal.style.display = 'none';
+        }
+
+        // Three.js 3D AR Scene
+        const canvas = document.getElementById('arCanvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 14, 28);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 60;
+        controls.minDistance = 8;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffedd5, 1.4);
+        dirLight.position.set(10, 20, 15);
+        scene.add(dirLight);
+
+        const sparkGeo = new THREE.BufferGeometry();
+        const sparkCount = 200;
+        const sparkPos = new Float32Array(sparkCount * 3);
+        for (let i = 0; i < sparkCount * 3; i += 3) {
+            sparkPos[i] = (Math.random() - 0.5) * 34;
+            sparkPos[i + 1] = (Math.random() - 0.5) * 20;
+            sparkPos[i + 2] = (Math.random() - 0.5) * 34;
+        }
+        sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+        const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.35, transparent: true, opacity: 0.85 }));
+        scene.add(sparks);
+
+        function createTopicModel(topic) {
+            const group = new THREE.Group();
+
+            if (topic.type === 'torch_emblem') {
+                // Tricolor Emblem + Golden Torch of Courage
+                const colors = [0xff9933, 0xffffff, 0x138808];
+                colors.forEach((col, i) => {
+                    const ring = new THREE.Mesh(
+                        new THREE.TorusGeometry(2.6 + i * 0.42, 0.12, 14, 56),
+                        new THREE.MeshBasicMaterial({ color: col })
+                    );
+                    group.add(ring);
+                });
+                const flame = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.85, 2.2, 16),
+                    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+                );
+                flame.position.y = 0.35;
+                const stand = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.35, 0.2, 1.6, 16),
+                    new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 })
+                );
+                stand.position.y = -1.2;
+                group.add(flame, stand);
+            } else if (topic.type === 'shield_star') {
+                const shield = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.5, 1.5, 0.2, 28),
+                    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 })
+                );
+                shield.rotation.x = Math.PI / 2;
+                const star = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.65),
+                    new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85 })
+                );
+                star.position.z = 0.2;
+                group.add(shield, star);
+            } else if (topic.type === 'flame_ring') {
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(1.6, 0.18, 14, 36),
+                    new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85 })
+                );
+                const heart = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.85, 24, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+                );
+                group.add(ring, heart);
+            }
+
+            const hitMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(3.2, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.userData = topic;
+            group.add(hitMesh);
+
+            return { group, hitMesh };
+        }
+
+        const topicObjects = [];
+        const labelsContainer = document.getElementById('labels-container');
+        const topicBar = document.getElementById('topicBar');
+        let currentSelected = null;
+
+        durgaTopics.forEach((topic, index) => {
+            if (topic.distance > 0) {
+                const orbitGeo = new THREE.RingGeometry(topic.distance - 0.07, topic.distance + 0.07, 96);
+                const orbitMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+                const orbitMesh = new THREE.Mesh(orbitGeo, orbitMat);
+                orbitMesh.rotation.x = Math.PI / 2;
+                scene.add(orbitMesh);
+            }
+
+            const { group, hitMesh } = createTopicModel(topic);
+            scene.add(group);
+
+            const label = document.createElement('div');
+            label.className = 'ar-label';
+            label.innerText = topic.name;
+            label.onclick = () => selectTopic(topic);
+            labelsContainer.appendChild(label);
+
+            const chip = document.createElement('button');
+            chip.className = 't-chip';
+            chip.innerText = topic.name;
+            chip.id = 'chip-' + topic.id;
+            chip.onclick = () => selectTopic(topic);
+            topicBar.appendChild(chip);
+
+            topicObjects.push({
+                group,
+                hitMesh,
+                topic,
+                angle: index * 2.1,
+                label
+            });
+        });
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('click', (e) => {
+            if (!arStarted) return;
+            if (e.target.closest('.top-bar') || e.target.closest('.topic-bar') || e.target.closest('#infoCard') || e.target.closest('.ar-label') || e.target.closest('#ytDisplayModal')) return;
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(topicObjects.map(o => o.hitMesh));
+            if (intersects.length > 0) {
+                selectTopic(intersects[0].object.userData);
+            }
+        });
+
+        function selectTopic(topic) {
+            currentSelected = topic;
+            document.getElementById('tTitle').innerText = topic.name;
+            document.getElementById('lbl1').innerText = topic.l1;
+            document.getElementById('val1').innerText = topic.v1;
+            document.getElementById('lbl2').innerText = topic.l2;
+            document.getElementById('val2').innerText = topic.v2;
+            document.getElementById('lbl3').innerText = topic.l3;
+            document.getElementById('val3').innerText = topic.v3;
+            document.getElementById('lbl4').innerText = topic.l4;
+            document.getElementById('val4').innerText = topic.v4;
+            document.getElementById('tDesc').innerText = topic.desc;
+
+            document.querySelectorAll('.t-chip').forEach(c => c.classList.remove('active'));
+            const activeChip = document.getElementById('chip-' + topic.id);
+            if (activeChip) {
+                activeChip.classList.add('active');
+                activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+
+            document.getElementById('infoCard').classList.add('show');
+            speakInfo();
+        }
+
+        function closeCard() {
+            document.getElementById('infoCard').classList.remove('show');
+            window.speechSynthesis.cancel();
+        }
+
+        function speakInfo() {
+            if (!currentSelected || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(`${currentSelected.name}. ${currentSelected.desc}`);
+            utterance.lang = 'gu-IN';
+            utterance.rate = 0.95;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function animate() {
+            if (!arStarted) return;
+            requestAnimationFrame(animate);
+
+            sparks.rotation.y += 0.004;
+
+            topicObjects.forEach(item => {
+                if (item.topic.distance > 0) {
+                    item.angle += item.topic.speed;
+                    item.group.rotation.y += 0.02;
+                    item.group.position.x = Math.cos(item.angle) * item.topic.distance;
+                    item.group.position.z = Math.sin(item.angle) * item.topic.distance;
+                } else {
+                    item.group.rotation.y += 0.01;
+                }
+
+                const vector = item.group.position.clone();
+                vector.y += item.topic.distance === 0 ? 3.8 : 2.3;
+                vector.project(camera);
+
+                if (vector.z < 1) {
+                    const x = (vector.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-(vector.y * 0.5) + 0.5) * window.innerHeight;
+                    item.label.style.display = 'block';
+                    item.label.style.left = `${x}px`;
+                    item.label.style.top = `${y}px`;
+                } else {
+                    item.label.style.display = 'none';
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.addEventListener('load', openBackCamera);
+    </script>
+</body>
+</html>
